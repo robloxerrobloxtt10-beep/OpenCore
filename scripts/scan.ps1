@@ -1,8 +1,4 @@
 
-# OpenCore - File Scanner
-# Uses ClamAV to scan files and folders.
-# This script does not delete infected files.
-
 param(
     [Parameter(Mandatory = $true)]
     [string]$Target
@@ -13,10 +9,7 @@ $ErrorActionPreference = "Stop"
 $ClamAVDir = "C:\Program Files\ClamAV"
 $ClamScan = Join-Path $ClamAVDir "clamscan.exe"
 $DatabaseDir = Join-Path $env:ProgramData "OpenCore\database"
-
-Write-Host "================================="
-Write-Host "       OpenCore Antivirus"
-Write-Host "================================="
+$LogDir = Join-Path $env:ProgramData "OpenCore\logs"
 
 if (!(Test-Path $ClamScan)) {
     Write-Error "ClamAV scanner not found."
@@ -25,7 +18,7 @@ if (!(Test-Path $ClamScan)) {
 
 if (!(Test-Path $DatabaseDir) -or
     !(Get-ChildItem $DatabaseDir -File -ErrorAction SilentlyContinue)) {
-    Write-Error "Virus database missing. Run update-db.ps1 first."
+    Write-Error "Malware database missing. Run update-db.ps1 first."
     exit 2
 }
 
@@ -34,28 +27,36 @@ if (!(Test-Path $Target)) {
     exit 2
 }
 
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+
+$LogFile = Join-Path $LogDir ("scan-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
+
+Write-Host "================================="
+Write-Host "       OpenCore Antivirus"
+Write-Host "================================="
 Write-Host "Scanning: $Target"
-Write-Host "Please wait..."
+Write-Host "Log: $LogFile"
 
 & $ClamScan `
     "--database=$DatabaseDir" `
     "--infected" `
     "--recursive" `
-    "--no-summary" `
+    "--log=$LogFile" `
     $Target
 
 $result = $LASTEXITCODE
 
 switch ($result) {
     0 {
-        Write-Host "Scan completed. No threats detected."
+        Write-Host "SCAN STATUS: CLEAN"
+        exit 0
     }
     1 {
-        Write-Warning "Threats detected! Review the results."
+        Write-Warning "SCAN STATUS: THREATS DETECTED"
+        exit 1
     }
     default {
-        Write-Error "Scanner error. Exit code: $result"
+        Write-Warning "SCAN STATUS: ERROR OR INCOMPLETE"
+        exit 2
     }
 }
-
-exit $result
